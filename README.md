@@ -1,6 +1,6 @@
-# Sphere_Select
+# Sphere Select
 
-# Overview
+## Overview
 
 Sphere Select adds a **surface-snapped 3D selection brush** to the Blender viewport.
 
@@ -27,20 +27,18 @@ It integrates alongside Blender's standard selection tools and supports **Object
 
 ## Where to Find It
 
-- **3D Viewport Toolbar:** `Select Sphere`
+- **3D Viewport Toolbar:** Open the selection flyout and choose `Select Sphere`.
 - **Select Menu:** `Header > Select > Sphere Select`
 
 ## Controls
 
-Sphere Select follows the **default Circle Select keymap and interaction behavior** in both the Toolbar and Select menu, providing familiar controls for a true 3D selection brush.
-
-Sphere Select follows the default Circle Select interaction behavior in both the Toolbar and Select menu. Controls can be customized through Blender's Keymap preferences.
+Sphere Select uses familiar Circle Select controls. The shortcuts for a Select-menu session can be customized under **Preferences → Keymap → 3D View**.
 
 ### Toolbar
 
 Like `Select Circle`, the toolbar tool remains active for repeated selection strokes.
 
-Choose **Set**, **Extend**, or **Subtract** as the selection mode.
+Choose **Set**, **Extend**, or **Subtract** in the tool settings. The same settings include **Radius** and **Surface Lock**.
 
 - **Shift** — Temporarily Extend
 - **Ctrl** — Temporarily Subtract
@@ -49,32 +47,38 @@ Drag across the surface to paint a 3D selection. The selection is committed when
 
 ### Select Menu
 
-Like `Circle Select` launched from the Select menu, Sphere Select starts a continuous selection session.
+Like `Circle Select` launched from the Select menu, Sphere Select starts a continuous selection session. The current toolbar tool stays selected.
 
-> Sphere Select has no default shortcut assigned for launching the tool, but you can assign any custom shortcut through Blender's Keymap preferences.
+> To assign a launch shortcut, right-click **Sphere Select** in the **Select** menu and choose **Assign Shortcut**.
 
-- **Drag** — Extend selection
-- **Shift + Drag** — Subtract selection
-- **Middle Mouse + Drag** — Subtract selection
+- **Left-drag** — Extend selection
+- **Shift + left-drag** or **middle-drag** — Subtract selection
 - **Mouse Wheel** — Adjust brush radius
+- **L** — Toggle Surface Lock
 - **Right Mouse / Esc** — Finish
 
-Each mouse release commits one selection stroke.
+Each mouse release commits one selection stroke. The viewport shows the current radius and Surface Lock state. The status bar shows the session controls.
+
+### Surface Lock
+
+During a drag, Surface Lock limits sudden depth changes and breaks the stroke at gaps. When foreground geometry overlaps the brush, it can keep following the original mesh surface or point-cloud depth. Points on different layers can still be selected when they fall inside the brush sphere.
 
 ---
 ## Supported Modes
 
+**Blender 4.2 or later.** Native Point Cloud Edit Mode is available in Blender versions that provide it.
+
 ### Object Mode
 
-Objects are selected when their geometry intersects the sphere, allowing the brush to select objects by spatial contact rather than only by their origin.
+Objects are selected when their geometry intersects the brush sphere. Object types without suitable geometry use a display proxy or their origin.
 
 ### Mesh Edit Mode
 
-Works with Blender's Vertex, Edge, and Face selection modes.
+Works with Blender's Vertex, Edge, and Face selection modes. For point clouds imported as vertex-only meshes, including in Blender 4.2 and 4.3, use Vertex Select.
 
 ### Point Cloud Edit Mode
 
-Directly selects native Point Cloud points without converting the data to a mesh.
+Selects points directly using Blender's native point selection. Hover and drag highlights also support Blender 5.3's Gaussian splat display.
 
 ## Notes
 
@@ -82,4 +86,6 @@ Directly selects native Point Cloud points without converting the data to a mesh
 
 - **High-Poly Meshes:** When working with high-poly meshes, Sphere Select may take a moment to prepare selection data when first used. Once prepared, the data is cached for faster subsequent interaction.
 
-- **Highlight Preview:** When the brush covers very dense geometry, the selection highlight may appear slightly simplified or coarse to maintain viewport performance. This affects only the visual preview and does not reduce the accuracy of the actual selection.
+- **Highlight Preview** — Candidates appear red, or green when subtracting, during hover and drag. Mesh vertex and edge highlights scale with Blender's theme settings. Occluded mesh vertices, edges, and point-cloud candidates appear translucent.
+
+- **Dense Previews** — Point-cloud drag previews can display up to 1 million points. Dense mesh previews may simplify the overlay to keep the viewport responsive. The full selection is applied on release.

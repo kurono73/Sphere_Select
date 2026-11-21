@@ -11,6 +11,7 @@ _draw_handle = None
 _pixel_handle = None
 _cache_watch_active = False
 active = {}
+_hover_overrides = {}
 _selection_updates = set()
 
 
@@ -87,7 +88,7 @@ def state_for(context):
             or (state._bm is not None and not state._bm.is_valid) or not state._topology_is_current()
             or (object_mode and state._scene_signature != signature(context))):
         state = SimpleNamespace(_object=obj, _center_world=None, _previous_raw_world=None,
-                                _normal_world=None, _locked_target_world=None, _lock_frames=0,
+                                _normal_world=None,
                                 _dragging=False, _preview_geometry=None, _object_mode=object_mode,
                                 _point_mode=context.mode == 'EDIT_POINTCLOUD',
                                 _bm=None, _bvh=None, _kdtree=None)
@@ -127,12 +128,40 @@ def track_cursor(context, event, state):
     active[context.area.as_pointer()] = state
 
 
+def track_hover_modifier(context, event):
+    area = context.area.as_pointer()
+    pressed = event.value == 'PRESS'
+    ctrl = event.ctrl or (pressed and event.type in {'LEFT_CTRL', 'RIGHT_CTRL'})
+    shift = event.shift or (pressed and event.type in {'LEFT_SHIFT', 'RIGHT_SHIFT'})
+    # Match the single-modifier overrides in the default click keymap.
+    operation = None
+    if not event.alt and not event.oskey and ctrl != shift:
+        operation = 'SUB' if ctrl else 'ADD'
+    if operation == _hover_overrides.get(area):
+        return
+    if operation is not None:
+        _hover_overrides[area] = operation
+    else:
+        _hover_overrides.pop(area, None)
+    context.area.tag_redraw()
+
+
+def hover_color(context):
+    settings = context.window_manager.sphere_select_settings
+    operation = settings.selection_operation
+    if context.mode in {'EDIT_MESH', 'EDIT_POINTCLOUD'}:
+        operation = _hover_overrides.get(context.area.as_pointer(), operation)
+    return (0.08, 1.0, 0.22) if operation == 'SUB' else None
+
+
 def draw_pixel():
     context = bpy.context
     if not context.area or not context.region or context.mode not in {'OBJECT','EDIT_MESH','EDIT_POINTCLOUD'}:
         return
     area = context.area.as_pointer()
     state = active.get(area)
+    if state is not None and getattr(state, '_region', context.region) != context.region:
+        return
     if state is None:
         tool = context.workspace.tools.from_space_view3d_mode(context.mode, create=False)
         if not tool or tool.idname not in {'sphere_select.tool','sphere_select.object_tool','sphere_select.point_tool'}:
@@ -142,14 +171,38 @@ def draw_pixel():
     if xy is None:
         return
     x,y = xy[0]-context.region.x,xy[1]-context.region.y
-    if 0 <= x < context.region.width and 0 <= y < context.region.height:
-        from ..drawing.brush_overlay import draw_menu_radius_status, draw_status_cursor
-        radius = context.window_manager.sphere_select_settings.radius
+    cursor_inside = 0 <= x < context.region.width and 0 <= y < context.region.height
+    dragging = getattr(state, '_dragging', False)
+    continuous = getattr(state, 'continuous', False)
+    if cursor_inside or dragging or continuous:
+        from ..drawing.brush_overlay import (
+            draw_menu_radius_status, draw_mesh_components, draw_status_cursor, draw_xray_highlight,
+        )
+        settings = context.window_manager.sphere_select_settings
+        radius = settings.radius
+        if state is not None and context.region_data and (cursor_inside or dragging):
+            if dragging:
+                geometry = state._trail
+            else:
+                geometry = state._preview_geometry
+            if dragging:
+                operation = getattr(state, '_selection_operation', 'ADD')
+                color = (0.08, 1.0, 0.22) if operation == 'SUB' else None
+            else:
+                operation = getattr(state, 'operation', 'TOOL')
+                color = hover_color(context) if operation == 'TOOL' else (
+                    (0.08, 1.0, 0.22) if operation == 'SUB' else None)
+            matrix = context.region_data.perspective_matrix
+            if context.mode == 'EDIT_MESH':
+                draw_mesh_components(geometry, matrix, color,
+                                     vertex_markers=context.tool_settings.mesh_select_mode[0])
+            else:
+                draw_xray_highlight(geometry, matrix, color)
         pixels = status_radius(state, radius)
-        if pixels is not None:
-            draw_status_cursor(x,y,radius,True,pixels)
-        elif getattr(state, 'continuous', False):
-            draw_menu_radius_status(radius)
+        if continuous:
+            draw_menu_radius_status(radius, settings.surface_lock, no_surface=pixels is not None)
+        if cursor_inside and pixels is not None:
+            draw_status_cursor(x, y, radius, not continuous, pixels)
 
 
 def status_radius(state, radius):
@@ -168,6 +221,7 @@ def draw_view():
         return
     tool = context.workspace.tools.from_space_view3d_mode(context.mode, create=False)
     if not tool or tool.idname not in {'sphere_select.tool', 'sphere_select.object_tool', 'sphere_select.point_tool'}:
+        _hover_overrides.pop(context.area.as_pointer(), None)
         drop_cache_if_inactive(context)
         return
     if context.area.as_pointer() in busy:
@@ -184,6 +238,7 @@ def draw_view():
         return
     # Hover should track freely; Surface Lock applies to actual strokes.
     hover_key = (x,y,context.window_manager.sphere_select_settings.radius,
+                 context.window_manager.sphere_select_settings.surface_lock,
                  tuple(context.tool_settings.mesh_select_mode),
                  tuple(v for row in context.region_data.perspective_matrix for v in row))
     if getattr(state, '_hover_key', None) != hover_key:
@@ -201,7 +256,8 @@ def draw_view():
         draw_brush(state._center_world, state._normal_world,
                    context.window_manager.sphere_select_settings.radius,
                    state._view_direction_world, state._preview_geometry,
-                   (0.08,1.0,0.22) if context.window_manager.sphere_select_settings.selection_operation == 'SUB' else None)
+                   hover_color(context),
+                   vertex_markers=context.mode == 'EDIT_MESH' and context.tool_settings.mesh_select_mode[0])
 
 
 def register():
@@ -227,3 +283,4 @@ def unregister():
     clear_cache()
     busy.clear()
     active.clear()
+    _hover_overrides.clear()

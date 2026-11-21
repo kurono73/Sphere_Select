@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "sphere_select"
-version = "1.0.1"
+version = "1.0.3"
 name = "Sphere Select"
 tagline = "Select objects, mesh elements and points with a 3D sphere"
 maintainer = "Naoki Korematsu"

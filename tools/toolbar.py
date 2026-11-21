@@ -1,7 +1,34 @@
 """Mesh Edit Mode workspace tool registration."""
 
 import bpy
-from .preview import draw_cursor
+from .preview import draw_cursor, track_hover_modifier
+
+
+class VIEW3D_OT_sphere_select_hover_modifier(bpy.types.Operator):
+    """Update the brush preview without intercepting the input event"""
+    bl_idname = 'view3d.sphere_select_hover_modifier'
+    bl_label = 'Sphere Select Preview Modifier'
+    bl_options = {'INTERNAL'}
+
+    @classmethod
+    def poll(cls, context):
+        return (context.area is not None and context.area.type == 'VIEW_3D'
+                and context.mode in {'EDIT_MESH', 'EDIT_POINTCLOUD'})
+
+    def invoke(self, context, event):
+        track_hover_modifier(context, event)
+        return {'FINISHED', 'PASS_THROUGH'}
+
+
+_SELECTION_KEYMAP = (
+    ("view3d.sphere_select", {"type": 'LEFTMOUSE', "value": 'PRESS'}, None),
+    ("view3d.sphere_select", {"type": 'LEFTMOUSE', "value": 'PRESS', "shift": True}, {"properties": [("operation", 'ADD')]}),
+    ("view3d.sphere_select", {"type": 'LEFTMOUSE', "value": 'PRESS', "ctrl": True}, {"properties": [("operation", 'SUB')]}),
+)
+_EDIT_SELECTION_KEYMAP = _SELECTION_KEYMAP + tuple(
+    ("view3d.sphere_select_hover_modifier", {"type": key, "value": 'ANY', "any": True}, None)
+    for key in ('LEFT_CTRL', 'RIGHT_CTRL', 'LEFT_SHIFT', 'RIGHT_SHIFT', 'MOUSEMOVE')
+)
 
 
 class VIEW3D_TT_sphere_select(bpy.types.WorkSpaceTool):
@@ -15,11 +42,7 @@ class VIEW3D_TT_sphere_select(bpy.types.WorkSpaceTool):
     bl_icon = "ops.generic.select_paint"
     bl_widget = None
     draw_cursor = staticmethod(draw_cursor)
-    bl_keymap = (
-        ("view3d.sphere_select", {"type": 'LEFTMOUSE', "value": 'PRESS'}, None),
-        ("view3d.sphere_select", {"type": 'LEFTMOUSE', "value": 'PRESS', "shift": True}, {"properties": [("operation", 'ADD')]}),
-        ("view3d.sphere_select", {"type": 'LEFTMOUSE', "value": 'PRESS', "ctrl": True}, {"properties": [("operation", 'SUB')]}),
-    )
+    bl_keymap = _EDIT_SELECTION_KEYMAP
 
     @staticmethod
     def draw_settings(context, layout, tool):
@@ -38,7 +61,7 @@ class VIEW3D_TT_sphere_select_objects(bpy.types.WorkSpaceTool):
     bl_icon = 'ops.generic.select_paint'
     bl_widget = None
     draw_cursor = staticmethod(draw_cursor)
-    bl_keymap = VIEW3D_TT_sphere_select.bl_keymap
+    bl_keymap = _SELECTION_KEYMAP
     draw_settings = staticmethod(VIEW3D_TT_sphere_select.draw_settings)
 
 
@@ -51,5 +74,5 @@ class VIEW3D_TT_sphere_select_points(bpy.types.WorkSpaceTool):
     bl_icon = 'ops.generic.select_paint'
     bl_widget = None
     draw_cursor = staticmethod(draw_cursor)
-    bl_keymap = VIEW3D_TT_sphere_select.bl_keymap
+    bl_keymap = _EDIT_SELECTION_KEYMAP
     draw_settings = staticmethod(VIEW3D_TT_sphere_select.draw_settings)
